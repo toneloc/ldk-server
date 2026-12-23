@@ -1,5 +1,29 @@
 # cb-mpc signing benchmarks (ldk-server-mpc)
 
+## cb-mpc 0.3.0, cb-DKLs signing (branch `cbmpc-0.3.0`, 2026-12-23)
+
+Measured with `ldk-server-mpc-bench` (release build of the Rust code, Release build of cb-mpc
+`v0.3.0` plus the two patches in `contrib/patches`, custom static OpenSSL 4.0.3) on an Apple
+M4. All parties run as threads of one process over an in-memory transport. The older tables
+below were taken on other machines with cb-mpc `0b71670`, so the times are not comparable
+with these; the message and byte counts are.
+
+| operation       | parties      | n  | mean   | p50    | p95    | min    | max    |
+|-----------------|--------------|----|--------|--------|--------|--------|--------|
+| key generation  | 4 (3 needed) | 5  | 7 ms   | 7 ms   | 9 ms   | 6 ms   | 9 ms   |
+| signature       | 3 of 4       | 40 | 194 ms | 194 ms | 195 ms | 194 ms | 196 ms |
+| key generation  | 2 (2 needed) | 5  | 3 ms   | 3 ms   | 3 ms   | 3 ms   | 3 ms   |
+| signature       | 2 of 2       | 40 | 96 ms  | 96 ms  | 97 ms  | 96 ms  | 97 ms  |
+
+| per signature (`--mode profile`) | 2 of 2  | 3 of 4  |
+|----------------------------------|---------|---------|
+| messages sent per party          | 4       | 8       |
+| bytes sent per party             | 369 KiB | 738 KiB |
+
+Against the 0.2.x signer (7 and 14 messages, 122 and 244 KiB), cb-DKLs sends about half the
+messages and about three times the bytes. Between machines, that favours links with latency
+and costs more on links with little bandwidth.
+
 ## Threshold signing, three of four (branch `mpc`, 2026-11-09)
 
 Measured with `ldk-server-mpc-bench --mode inproc` (debug build of the Rust code, Release

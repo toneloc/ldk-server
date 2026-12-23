@@ -1,4 +1,4 @@
-From b07382c5ada8d8729ca2dd360359157230d248c9 Mon Sep 17 00:00:00 2001
+From feebcf1e7088c236cc9bacebca82aa523525c5c9 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Tue, 10 Nov 2026 01:05:39 +0000
 Subject: [PATCH] Add ecdsa_mp::derive_mul_add_ac (local key derivation on
@@ -22,12 +22,12 @@ Claude-Session: https://claude.ai/code/session_01FEFPxoVaygFeJXwvZUffGz
  4 files changed, 102 insertions(+)
 
 diff --git a/include/cbmpc/api/ecdsa_mp.h b/include/cbmpc/api/ecdsa_mp.h
-index e7c9438..f1de966 100644
+index 036b562..bce0a04 100644
 --- a/include/cbmpc/api/ecdsa_mp.h
 +++ b/include/cbmpc/api/ecdsa_mp.h
-@@ -83,6 +83,12 @@ error_t sign_additive(const job_mp_t& job, mem_t key_blob, mem_t msg, party_idx_
- error_t sign_ac(const job_mp_t& job, mem_t ac_key_blob, const access_structure_t& access_structure, mem_t msg,
-                 party_idx_t sig_receiver, buf_t& sig_der);
+@@ -163,6 +163,12 @@ error_t sign_ac(const job_mp_t& job, mem_t ac_key_blob, const access_structure_t
+ error_t sign_ac_using_protocol(const job_mp_t& job, mem_t ac_key_blob, const access_structure_t& access_structure,
+                                mem_t msg, party_idx_t sig_receiver, signing_protocol protocol, buf_t& sig_der);
  
 +// Local (non-interactive) derivation of `key * mul + add` on an access-structure key share
 +// (from `dkg_ac` / `refresh_ac`). `mul` and `add` are 32-byte big-endian scalars; `mul` must be
@@ -39,12 +39,12 @@ index e7c9438..f1de966 100644
  //
  // This is the same encoding as `ecdsa_2p::get_public_key_compressed`.
 diff --git a/include/cbmpc/c_api/ecdsa_mp.h b/include/cbmpc/c_api/ecdsa_mp.h
-index 5dbe31d..096abdb 100644
+index d354aa1..d24f609 100644
 --- a/include/cbmpc/c_api/ecdsa_mp.h
 +++ b/include/cbmpc/c_api/ecdsa_mp.h
-@@ -122,6 +122,15 @@ cbmpc_error_t cbmpc_ecdsa_mp_sign_ac(const cbmpc_mp_job_t* job, cmem_t ac_key_bl
-                                      const cbmpc_access_structure_t* access_structure, cmem_t msg_hash,
-                                      int32_t sig_receiver, cmem_t* sig_der_out);
+@@ -204,6 +204,15 @@ cbmpc_error_t cbmpc_ecdsa_mp_sign_ac_using_protocol(const cbmpc_mp_job_t* job, c
+                                                     const cbmpc_access_structure_t* access_structure, cmem_t msg_hash,
+                                                     int32_t sig_receiver, uint32_t protocol, cmem_t* sig_der_out);
  
 +// Local (non-interactive) derivation of `key * mul + add` on an access-structure key share.
 +// See `coinbase::api::ecdsa_mp::derive_mul_add_ac`. Valid only for a single THRESHOLD gate.
@@ -59,11 +59,11 @@ index 5dbe31d..096abdb 100644
  //
  // Ownership:
 diff --git a/src/cbmpc/api/ecdsa_mp.cpp b/src/cbmpc/api/ecdsa_mp.cpp
-index bb0c917..84ccca5 100644
+index 267f252..26b63d4 100644
 --- a/src/cbmpc/api/ecdsa_mp.cpp
 +++ b/src/cbmpc/api/ecdsa_mp.cpp
-@@ -454,6 +454,68 @@ error_t sign_additive(const job_mp_t& job, mem_t key_blob, mem_t msg, party_idx_
-   return coinbase::mpc::ecdsampc::sign(mpc_job, key, msg, sig_receiver, sig_der);
+@@ -582,6 +582,68 @@ error_t sign_additive_using_protocol(const job_mp_t& job, mem_t key_blob, mem_t
+   return sign_additive_key_using_protocol(mpc_job, key, msg, sig_receiver, protocol, sig_der);
  }
  
 +error_t derive_mul_add_ac(mem_t ac_key_blob, mem_t mul, mem_t add, buf_t& out_ac_key_blob) {
@@ -132,10 +132,10 @@ index bb0c917..84ccca5 100644
    if (const error_t rv = coinbase::api::detail::validate_mem_arg_max_size(key_blob, "key_blob",
                                                                            coinbase::api::detail::MAX_OPAQUE_BLOB_SIZE))
 diff --git a/src/cbmpc/c_api/ecdsa_mp.cpp b/src/cbmpc/c_api/ecdsa_mp.cpp
-index 2d0ca78..893f685 100644
+index 09d0b00..4315bcd 100644
 --- a/src/cbmpc/c_api/ecdsa_mp.cpp
 +++ b/src/cbmpc/c_api/ecdsa_mp.cpp
-@@ -337,6 +337,31 @@ cbmpc_error_t cbmpc_ecdsa_mp_sign_ac(const cbmpc_mp_job_t* job, cmem_t ac_key_bl
+@@ -436,6 +436,31 @@ cbmpc_error_t cbmpc_ecdsa_mp_sign_ac_using_protocol(const cbmpc_mp_job_t* job, c
    }
  }
  
@@ -168,5 +168,5 @@ index 2d0ca78..893f685 100644
    try {
      if (!out_pub_key) return E_BADARG;
 -- 
-2.43.0
+2.54.0 (Apple Git-157)
 

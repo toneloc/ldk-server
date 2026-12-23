@@ -111,6 +111,10 @@ pub struct cbmpc_access_structure_t {
 	pub root_index: i32,
 }
 
+/// `cbmpc_ecdsa_mp_signing_protocol_t`: the values are part of cb-mpc's C ABI.
+pub const CBMPC_ECDSA_MP_SIGNING_PROTOCOL_CB_DKLS: u32 = 1;
+pub const CBMPC_ECDSA_MP_SIGNING_PROTOCOL_HLNR: u32 = 2;
+
 extern "C" {
 	pub fn cbmpc_malloc(size: usize) -> *mut c_void;
 	pub fn cbmpc_free(ptr: *mut c_void);
@@ -134,6 +138,12 @@ extern "C" {
 		job: *const cbmpc_mp_job_t, ac_key_blob: cmem_t,
 		access_structure: *const cbmpc_access_structure_t, msg_hash: cmem_t, sig_receiver: i32,
 		sig_der_out: *mut cmem_t,
+	) -> cbmpc_error_t;
+	/// As `cbmpc_ecdsa_mp_sign_ac`, with the signing protocol named (cb-mpc 0.3.0).
+	pub fn cbmpc_ecdsa_mp_sign_ac_using_protocol(
+		job: *const cbmpc_mp_job_t, ac_key_blob: cmem_t,
+		access_structure: *const cbmpc_access_structure_t, msg_hash: cmem_t, sig_receiver: i32,
+		protocol: u32, sig_der_out: *mut cmem_t,
 	) -> cbmpc_error_t;
 	pub fn cbmpc_ecdsa_mp_derive_mul_add_ac(
 		ac_key_blob: cmem_t, mul: cmem_t, add: cmem_t, out_ac_key_blob: *mut cmem_t,

@@ -1,4 +1,4 @@
-From cc0d91660d2f8e3944426692d0d5de279be94f7c Mon Sep 17 00:00:00 2001
+From a35acdead36da8da996c846fbdf54be071f600e6 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Tue, 10 Nov 2026 13:45:54 +0000
 Subject: [PATCH] Optional multi-threading of the base OT loops
@@ -12,11 +12,11 @@ Written with the help of an AI tool (Claude).
 Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01FEFPxoVaygFeJXwvZUffGz
 ---
- src/cbmpc/protocol/ot.cpp | 118 ++++++++++++++++++++++++++++++--------
- 1 file changed, 95 insertions(+), 23 deletions(-)
+ src/cbmpc/protocol/ot.cpp | 122 ++++++++++++++++++++++++++++++--------
+ 1 file changed, 97 insertions(+), 25 deletions(-)
 
 diff --git a/src/cbmpc/protocol/ot.cpp b/src/cbmpc/protocol/ot.cpp
-index dffa993..8817dd5 100644
+index 3d4436a..da8351f 100644
 --- a/src/cbmpc/protocol/ot.cpp
 +++ b/src/cbmpc/protocol/ot.cpp
 @@ -1,3 +1,8 @@
@@ -93,17 +93,21 @@ index dffa993..8817dd5 100644
  error_t base_ot_protocol_pvw_ctx_t::step1_R2S(const coinbase::bits_t& b) {
    cb_assert(!sid.empty());
  
-@@ -22,14 +85,16 @@ error_t base_ot_protocol_pvw_ctx_t::step1_R2S(const coinbase::bits_t& b) {
+@@ -22,16 +85,18 @@ error_t base_ot_protocol_pvw_ctx_t::step1_R2S(const coinbase::bits_t& b) {
    G[1] = crypto::ro::hash_curve(sid, 2).curve(curve);
    H[1] = crypto::ro::hash_curve(sid, 3).curve(curve);
  
 -  for (int i = 0; i < m; i++) {
 -    r[i] = bn_t::rand(q);
+-    // Intentional secret-dependent two-entry lookup; see the documented
+-    // secret-dependent memory-access exception in SECURE_USAGE.md.
 -    int bi = static_cast<int>(b[i]);
 -    A[i] = r[i] * G[bi];
 -    B[i] = r[i] * H[bi];
 -  }
 +  // Read the choice bits up front: bits_t packs them, the workers below should not share it.
++  // Indexing G/H by the choice bit is the intentional secret-dependent two-entry lookup
++  // documented in SECURE_USAGE.md.
 +  std::vector<int> choice(m);
 +  for (int i = 0; i < m; i++) choice[i] = static_cast<int>(b[i]);
  
@@ -117,7 +121,7 @@ index dffa993..8817dd5 100644
  }
  
  error_t base_ot_protocol_pvw_ctx_t::step2_S2R(const std::vector<buf_t>& x0, const std::vector<buf_t>& x1) {
-@@ -61,9 +126,11 @@ error_t base_ot_protocol_pvw_ctx_t::step2_S2R(const std::vector<buf_t>& x0, cons
+@@ -63,9 +128,11 @@ error_t base_ot_protocol_pvw_ctx_t::step2_S2R(const std::vector<buf_t>& x0, cons
    U1.resize(m);
    V1.resize(m);
  
@@ -132,7 +136,7 @@ index dffa993..8817dd5 100644
  
      bn_t s0 = bn_t::rand(q);
      bn_t t0 = bn_t::rand(q);
-@@ -76,9 +143,8 @@ error_t base_ot_protocol_pvw_ctx_t::step2_S2R(const std::vector<buf_t>& x0, cons
+@@ -78,9 +145,8 @@ error_t base_ot_protocol_pvw_ctx_t::step2_S2R(const std::vector<buf_t>& x0, cons
      U1[i] = ecc_point_t::weighted_sum(s1, G1, t1, H1);  // U1[i] = s1 * G[1] + t1 * H[1];
      X = ecc_point_t::weighted_sum(s1, A[i], t1, B[i]);  // X     = s1 * A[i] + t1 * B[i];
      V1[i] = crypto::ro::hash_string(X).bitlen(l) ^ x1[i];
@@ -144,7 +148,7 @@ index dffa993..8817dd5 100644
  }
  
  error_t base_ot_protocol_pvw_ctx_t::output_R(std::vector<buf_t>& x) {
-@@ -90,16 +156,23 @@ error_t base_ot_protocol_pvw_ctx_t::output_R(std::vector<buf_t>& x) {
+@@ -92,17 +158,24 @@ error_t base_ot_protocol_pvw_ctx_t::output_R(std::vector<buf_t>& x) {
  
    x.resize(m);
  
@@ -164,7 +168,8 @@ index dffa993..8817dd5 100644
 +    if (error_t rv = curve.check(U1[i]))
 +      return coinbase::error(rv, "base_ot_protocol_pvw_ctx_t::output_R: check U1[i] failed");
      // Optimization: if the curve backend supports constant-time point cmov, select U_b and V_b and do
-     // a single scalar-mul/hash. Otherwise (e.g., OpenSSL EC_POINT curves), fall back to the dual-computation path.
+     // a single scalar-mul/hash. Otherwise (e.g., OpenSSL EC_POINT curves), use the documented
+     // secret-dependent single-branch fallback.
      ecc_point_t Ubi = U0[i];
 -    if (curve.cnd_copy_point(b[i], U1[i], Ubi)) {
 -      const buf_t Vbi = ct_select_buf(b[i], V1[i], V0[i]);
@@ -173,7 +178,7 @@ index dffa993..8817dd5 100644
        x[i] = crypto::ro::hash_string(r[i] * Ubi).bitlen(l) ^ Vbi;
      } else {
        // NOTE: This fallback is intentionally NOT constant-time w.r.t. the choice bit b[i].
-@@ -107,13 +180,12 @@ error_t base_ot_protocol_pvw_ctx_t::output_R(std::vector<buf_t>& x) {
+@@ -110,13 +183,12 @@ error_t base_ot_protocol_pvw_ctx_t::output_R(std::vector<buf_t>& x) {
        // computing both branches is ~2x slower here (extra scalar-mul + hash). We choose the fast
        // single-branch computation, and assume this timing difference is not practically exploitable
        // in our threat model for this code path.
@@ -192,5 +197,5 @@ index dffa993..8817dd5 100644
  
  // ------------------------- transpose ---------------------
 -- 
-2.43.0
+2.54.0 (Apple Git-157)
 

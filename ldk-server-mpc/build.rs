@@ -4,7 +4,7 @@
 //! - `CBMPC_DIR`: cb-mpc checkout root. Defaults to `<workspace>/../cb-mpc`.
 //! - `CBMPC_LIB_DIR`: directory containing `libcbmpc.a`. Defaults to `$CBMPC_DIR/lib/Release`.
 //! - `CBMPC_OPENSSL_ROOT`: custom OpenSSL install root. Defaults to
-//!   `$CBMPC_DIR/openssl-3.6.4-install`.
+//!   `$CBMPC_DIR/openssl-4.0.3-install`.
 //!
 //! See `ldk-server-mpc/README.md` for how to build cb-mpc.
 
@@ -25,7 +25,7 @@ fn main() {
 		.unwrap_or_else(|_| cbmpc_dir.join("lib").join("Release"));
 	let openssl_root = env::var("CBMPC_OPENSSL_ROOT")
 		.map(PathBuf::from)
-		.unwrap_or_else(|_| cbmpc_dir.join("openssl-3.6.4-install"));
+		.unwrap_or_else(|_| cbmpc_dir.join("openssl-4.0.3-install"));
 
 	let libcbmpc = lib_dir.join("libcbmpc.a");
 	if !libcbmpc.exists() {

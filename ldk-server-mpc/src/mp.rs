@@ -436,26 +436,37 @@ pub fn refresh(
 	})
 }
 
+/// The signing protocol every party runs: cb-DKLs, cb-mpc's default since 0.3.0. It is named
+/// in the call because the parties do not negotiate it; a party running another protocol, or
+/// a cb-mpc older than 0.3.0, cannot sign with these.
+pub const SIGNING_PROTOCOL: u32 = ffi::CBMPC_ECDSA_MP_SIGNING_PROTOCOL_CB_DKLS;
+
 /// Signs a 32-byte digest with the parties of `quorum` (indices into `ac.parties`), of which
 /// this party is `quorum[me]`. Only `quorum[receiver]` obtains the DER signature (not
 /// guaranteed low-S); the others get `None`.
+///
+/// `quorum` must hold exactly `ac.k` parties. Since cb-mpc 0.3.0 a party beyond the threshold
+/// is given an empty share, which the signing protocol then rejects, so a larger group is
+/// refused here before anything is sent.
 pub fn sign(
 	ac: &Threshold, quorum: &[usize], me: usize, key: &KeyShare, digest: &[u8; 32],
 	receiver: usize, transport: &dyn MpTransport,
 ) -> Result<Option<Vec<u8>>, ProtocolError> {
-	if !ac.is_quorum(quorum) || me >= quorum.len() || receiver >= quorum.len() {
+	if !ac.is_quorum(quorum) || quorum.len() != ac.k || me >= quorum.len() || receiver >= quorum.len()
+	{
 		return Err(ProtocolError::Cbmpc(CbmpcError { code: ffi::CBMPC_E_BADARG }));
 	}
 	let names: Vec<&str> = quorum.iter().map(|i| ac.parties[*i].as_str()).collect();
 	run_job(&names, me, transport, |job| {
 		ac.with_c(|c_ac| unsafe {
 			let mut sig = ffi::cmem_t::null();
-			check(ffi::cbmpc_ecdsa_mp_sign_ac(
+			check(ffi::cbmpc_ecdsa_mp_sign_ac_using_protocol(
 				job,
 				view(&key.0),
 				c_ac,
 				view(digest),
 				receiver as i32,
+				SIGNING_PROTOCOL,
 				&mut sig,
 			))?;
 			let sig = take_cmem(sig);
@@ -546,7 +557,6 @@ mod tests {
 			vec![0, 2, 3],
 			vec![1, 2, 3],
 			vec![3, 1, 0],
-			vec![0, 1, 2, 3],
 		]
 		.into_iter()
 		.enumerate()
@@ -555,6 +565,8 @@ mod tests {
 			let der = sign_with(&ac, &shares, &quorum, digest).unwrap();
 			assert!(verify(&pk, digest, &der), "quorum {quorum:?}");
 		}
+		// More signers than the threshold needs are refused before anything is sent.
+		assert!(sign_with(&ac, &shares, &[0, 1, 2, 3], [9; 32]).is_err());
 	}
 
 	#[test]
@@ -594,7 +606,7 @@ mod tests {
 		let derived: Vec<KeyShare> =
 			shares.iter().map(|s| s.derive_mul_add(&mul, &add).unwrap()).collect();
 		assert!(derived.iter().all(|s| pubkey(s) == expected));
-		for quorum in [vec![0, 1, 3], vec![3, 2, 1], vec![0, 1, 2, 3]] {
+		for quorum in [vec![0, 1, 3], vec![3, 2, 1], vec![0, 2, 3]] {
 			let der = sign_with(&ac, &derived, &quorum, [0x32; 32]).unwrap();
 			assert!(verify(&expected, [0x32; 32], &der), "mul-add, quorum {quorum:?}");
 		}

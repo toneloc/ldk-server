@@ -242,11 +242,11 @@ and never refreshed or stored. Spliced funding keys use a fresh key generation k
 
    ```bash
    git clone https://github.com/coinbase/cb-mpc ../cb-mpc
-   cd ../cb-mpc && git checkout 0b71670 && git submodule update --init vendors/secp256k1
+   cd ../cb-mpc && git checkout v0.3.0   # secp256k1 is vendored; there is no submodule step
    git am ../ldk-server/contrib/patches/cb-mpc-additive-tweak-derivation.patch
    git am ../ldk-server/contrib/patches/cb-mpc-base-ot-threads.patch   # optional, for --ot-threads
    pip3 install --user cmake            # if cmake is not installed
-   export CBMPC_OPENSSL_ROOT=$PWD/openssl-3.6.4-install
+   export CBMPC_OPENSSL_ROOT=$PWD/openssl-4.0.3-install   # cb-mpc 0.3.0 needs exactly OpenSSL 4.0.3
    bash scripts/openssl/build-static-openssl-macos-m1.sh
    cmake -S . -B build/release -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTS=OFF \
          -DCBMPC_OPENSSL_ROOT=$CBMPC_OPENSSL_ROOT
@@ -255,6 +255,18 @@ and never refreshed or stored. Spliced funding keys use a fresh key generation k
 
    `build.rs` looks for `../cb-mpc` relative to the workspace (override with `CBMPC_DIR`,
    `CBMPC_LIB_DIR`, `CBMPC_OPENSSL_ROOT`).
+
+   **Coming from cb-mpc 0.2.x (commit `0b71670`).** Rebuild OpenSSL and cb-mpc as above and
+   upgrade every party together: a 0.3.0 party cannot sign, generate or refresh keys, or
+   combine partial decryptions with a 0.2.x party.
+
+   - Stored key shares, TDH2 keys and channel kits stay valid; nothing is migrated.
+   - Signing now runs cb-DKLs, named explicitly in `mp::SIGNING_PROTOCOL`.
+   - A signing group must be exactly the threshold. Since 0.3.0 a party beyond the threshold
+     gets an empty share and the signature fails, so `mp::sign` refuses a larger group. The
+     party service already forms groups of exactly the threshold.
+   - Partial decryptions made by 0.2.x are rejected by a 0.3.0 combiner. The service makes
+     them on request and does not store them, so there is nothing to recompute.
 
 2. Check out the patched ldk-node next to this repository:
 
